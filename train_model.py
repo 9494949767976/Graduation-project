@@ -15,16 +15,17 @@ try:
     HAS_XGB = True
 except Exception:
     HAS_XGB = False
-
-file_candidates = ["11.xlsx", "11(1).xlsx"]
+file_candidates = ["11.xlsx", "11(1).xlsx", "data/cleaned_data.csv", "cleaned_data.csv"]
 file_path = next((f for f in file_candidates if os.path.exists(f)), None)
 if file_path is None:
-    raise FileNotFoundError("没找到 11.xlsx")
+    raise FileNotFoundError("没找到 11.xlsx，也没找到 data/cleaned_data.csv")
 
 print("读取文件：", file_path)
-df = pd.read_excel(file_path)
+if file_path.lower().endswith(".csv"):
+    df = pd.read_csv(file_path, encoding="utf-8-sig")
+else:
+    df = pd.read_excel(file_path)
 print("原始数据形状：", df.shape)
-
 def parse_time(x):
     if pd.isna(x):
         return np.nan
@@ -37,14 +38,14 @@ def parse_time(x):
     except Exception:
         return np.nan
 
+existing_endurance = pd.to_numeric(df["耐力跑秒"], errors="coerce") if "耐力跑秒" in df.columns else pd.Series(np.nan, index=df.index)
+
+df["耐力跑秒"] = np.nan
 if "长跑秒数（s）" in df.columns:
     df["耐力跑秒"] = pd.to_numeric(df["长跑秒数（s）"], errors="coerce")
-else:
-    df["耐力跑秒"] = np.nan
-
 if "1000/800M跑" in df.columns:
     df["耐力跑秒"] = df["耐力跑秒"].fillna(df["1000/800M跑"].apply(parse_time))
-
+df["耐力跑秒"] = df["耐力跑秒"].fillna(existing_endurance)
 df["性别"] = pd.to_numeric(df["性别"], errors="coerce")
 
 if "测试年级" in df.columns:
