@@ -15,6 +15,16 @@ FRONTEND_PATH = os.path.join(BASE_DIR, "frontend", "index.html")
 
 app = Flask(__name__)
 
+if not os.path.exists(MODEL_PATH) or not os.path.exists(DB_PATH):
+    import sys
+    import subprocess
+    print("未检测到模型或数据库，正在自动训练初始化...")
+    subprocess.run(
+        [sys.executable, os.path.join(BASE_DIR, "train_model.py")],
+        cwd=BASE_DIR,
+        check=True
+    )
+
 bundle = joblib.load(MODEL_PATH)
 models = bundle["models"]
 importance = bundle["importance"]
