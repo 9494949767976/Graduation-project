@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>校园运动数据分析与预测系统</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/element-plus@2.7.0/dist/index.css">
+<script src="https://cdn.bootcdn.net/ajax/libs/vue/3.4.21/vue.global.prod.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/element-plus@2.7.0/dist/index.full.min.js"></script>
+<script src="https://cdn.bootcdn.net/ajax/libs/echarts/5.4.3/echarts.min.js"></script>
+<style>
+  html, body, #app { height: 100%; margin: 0; font-family: "Microsoft YaHei", Arial; background: #f4f6fb; }
+  .login-wrap { height: 100vh; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg,#1e3a8a,#2563eb); }
+  .login-card { width: 400px; background: #fff; border-radius: 12px; padding: 28px 32px; box-shadow: 0 10px 30px rgba(0,0,0,.2); }
+  .login-card h2 { text-align: center; color: #1e3a8a; margin: 0 0 20px; font-size: 20px; }
+  .login-tip { margin-top: 14px; font-size: 12px; color: #6b7280; line-height: 1.6; }
+  .layout { height: 100vh; }
+  .aside { background: #1e3a8a; color: #fff; }
+  .logo { height: 60px; line-height: 60px; text-align: center; font-size: 18px; font-weight: bold; border-bottom: 1px solid rgba(255,255,255,.15); }
+  .aside .el-menu-item { color: #dbeafe !important; font-size: 14px; }
+  .aside .el-menu-item.is-active { background: #2563eb !important; color: #fff !important; font-weight: bold; }
+  .header { background: #fff; display: flex; align-items: center; justify-content: space-between; padding: 0 22px; box-shadow: 0 1px 4px rgba(0,0,0,.06); }
+  .header-title { font-size: 17px; font-weight: bold; color: #1e3a8a; }
+  .main { padding: 18px; overflow-y: auto; }
+  .cards { display: flex; gap: 14px; margin-bottom: 16px; flex-wrap: wrap; }
+  .card { flex: 1; min-width: 150px; background: #fff; border-radius: 10px; padding: 14px 18px; box-shadow: 0 2px 8px rgba(0,0,0,.05); }
+  .card .label { color: #666; font-size: 13px; }
+  .card .value { font-size: 24px; font-weight: bold; color: #1e3a8a; margin-top: 4px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+  .panel { background: #fff; border-radius: 10px; padding: 14px 16px; box-shadow: 0 2px 8px rgba(0,0,0,.05); }
+  .panel h3 { margin: 0 0 10px; font-size: 15px; }
+  .chart { width: 100%; height: 280px; }
+  .form-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .result-box { margin-top: 14px; padding: 14px; background: #eff6ff; border-radius: 8px; border-left: 4px solid #1e3a8a; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div v-if="!loggedIn" class="login-wrap">
+    <div class="login-card">
+      <h2>校园运动数据分析与预测系统</h2>
+      <el-form :model="loginForm" label-position="top">
+        <el-form-item label="用户名">
+          <el-input v-model="loginForm.username" placeholder="admin / teacher / student"></el-input>
+        </el-form-item>
+        <el-form-item label="密码">
+          <el-input v-model="loginForm.password" type="password" show-password></el-input>
+        </el-form-item>
+        <el-button type="primary" style="width:100%;" :loading="loginLoading" @click="doLogin">登录系统</el-button>
+      </el-form>
+      <div class="login-tip">
+        演示账号：admin / 123456（管理员），teacher / 123456（体育教师），student / 123456（学生）
+      </div>
+    </div>
+  </div>
+
+  <el-container v-else class="layout">
+    <el-aside width="205px" class="aside">
+      <div class="logo">校园运动分析系统</div>
+      <el-menu :default-active="active" background-color="#1e3a8a" text-color="#dbeafe"
+               active-text-color="#ffffff" @select="handleMenu">
+        <el-menu-item index="overview" v-if="can('overview')">数据总览与可视化</el-menu-item>
+        <el-menu-item index="profile" v-if="can('profile')">个人运动报告</el-menu-item>
+        <el-menu-item index="data" v-if="can('data')">数据管理</el-menu-item>
+        <el-menu-item index="predict" v-if="can('predict')">运动趋势预测</el-menu-item>
+        <el-menu-item index="logs" v-if="can('logs')">预测记录</el-menu-item>
+        <el-menu-item index="users" v-if="can('users')">用户管理</el-menu-item>
+      </el-menu>
+    </el-aside>
+
+    <el-container>
+      <el-header class="header">
+        <div class="header-title">校园运动数据分析与预测系统</div>
+        <div>
+          <el-tag type="success" style="margin-right:10px;">{{ currentUser.role }}</el-tag>
+          <span style="font-size:13px;color:#555;margin-right:12px;">{{ currentUser.real_name }}（{{ currentUser.username }}）</span>
+          <el-button size="small" @click="doLogout">退出</el-button>
+        </div>
+      </el-header>
+
+      <el-main class="main">
+        <!-- 总览 -->
+        <div v-if="active==='overview'">
+          <div class="cards">
+            <div class="card"><div class="label">清洗后总样本</div><div class="value">{{ overview.total }}</div></div>
+            <div class="card"><div class="label">男生人数</div><div class="value">{{ overview.male_count }}</div></div>
+            <div class="card"><div class="label">女生人数</div><div class="value">{{ overview.female_count }}</div></div>
+            <div class="card"><div class="label">平均耐力跑(秒)</div><div class="value">{{ overview.avg_endurance }}</div></div>
+            <div class="card"><div class="label">平均BMI</div><div class="value">{{ overview.avg_bmi }}</div></div>
+          </div>
+
+          <div class="grid2">
+            <div class="panel"><h3>男女生 BMI 分布对比</h3><div id="chartBmi" class="chart"></div></div>
+            <div class="panel"><h3>各年级 50 米跑平均成绩对比</h3><div id="chartGrade50" class="chart"></div></div>
+          </div>
+          <div class="grid2">
+            <div class="panel"><h3>身高与肺活量相关性分析</h3><div id="chartHeightVital" class="chart"></div></div>
+            <div class="panel"><h3>耐力跑成绩与引体向上/仰卧个数关系</h3><div id="chartEndurancePull" class="chart"></div></div>
+          </div>
+          <div class="grid2">
+            <div class="panel"><h3>特征重要性（男生1000米参考）</h3><div id="chartImportance" class="chart"></div></div>
+            <div class="panel">
+              <h3>多模型性能对比</h3>
+              <el-table :data="overview.metrics" size="small" height="280">
+                <el-table-column prop="任务" label="任务" width="105"></el-table-column>
+                <el-table-column prop="模型" label="模型" width="95"></el-table-column>
+                <el-table-column prop="测试集R2" label="测试R2" width="80"></el-table-column>
+                <el-table-column prop="测试集MAE" label="测试MAE" width="90"></el-table-column>
+                <el-table-column prop="交叉验证R2" label="交叉R2" width="80"></el-table-column>
+              </el-table>
+            </div>
+          </div>
+        </div>
+
+        <!-- 个人运动报告 -->
+        <div v-if="active==='profile'">
+          <div class="panel" style="margin-bottom:14px;">
+            <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+              <span style="font-weight:bold;">学生编号：</span>
+              <el-input v-model="profileSid" placeholder="输入编号，例如 2023013262" style="width:230px;" clearable @keyup.enter="loadProfile()"></el-input>
+              <el-button type="primary" :loading="profileLoading" @click="loadProfile()">生成个人运动报告</el-button>
+              <el-button @click="loadProfile('2023013262')">示例：2023013262</el-button>
+              <span style="font-size:12px;color:#888;">可先在“数据管理”里复制任意编号</span>
+            </div>
+          </div>
+
+          <div v-if="profileData">
+            <div class="cards">
+              <div class="card"><div class="label">学生编号</div><div class="value" style="font-size:20px;">{{ profileData.student.编号 }}</div></div>
+              <div class="card"><div class="label">性别 / 年级</div><div class="value" style="font-size:20px;">{{ profileData.student.性别文本 }} / {{ profileData.student.测试年级 }}</div></div>
+              <div class="card"><div class="label">出生地</div><div class="value" style="font-size:20px;">{{ profileData.student.出生地 }}</div></div>
+              <div class="card"><div class="label">最新总分评价</div><div class="value" style="font-size:20px;">{{ profileData.student.总分评价 }}（{{ profileData.student.总分 }}）</div></div>
+            </div>
+
+            <div class="grid2">
+              <div class="panel"><h3>个人能力雷达（同性别同年级百分位）</h3><div id="chartRadar" class="chart"></div></div>
+              <div class="panel"><h3>个人成绩与同群体平均对比</h3>
+                <el-table :data="profileData.compare" size="small" height="280" border stripe>
+                  <el-table-column prop="name" label="指标" width="100"></el-table-column>
+                  <el-table-column label="本人">
+                    <template #default="scope">{{ scope.row.self }} {{ scope.row.unit }}</template>
+                  </el-table-column>
+                  <el-table-column label="同群体均值">
+                    <template #default="scope">{{ scope.row.avg }} {{ scope.row.unit }}</template>
+                  </el-table-column>
+                </el-table>
+              </div>
+            </div>
+
+            <div class="grid2">
+              <div class="panel"><h3>个人历次成绩趋势</h3><div id="chartHistory" class="chart"></div></div>
+              <div class="panel">
+                <h3>个性化运动建议</h3>
+                <ul style="line-height:1.9;padding-left:20px;color:#374151;">
+                  <li v-for="(s, idx) in profileData.suggestions" :key="idx">{{ s }}</li>
+                </ul>
+                <el-button type="primary" style="margin-top:10px;" @click="fillPredictFromProfile">用该生数据去预测</el-button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <!-- 数据管理 -->
+        <div v-if="active==='data'">
+          <div class="panel">
+            <div style="display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap;">
+              <el-input v-model="search.keyword" placeholder="按编号/出生地/评价搜索" style="width:220px;" clearable></el-input>
+              <el-select v-model="search.gender" placeholder="性别" style="width:120px;" clearable>
+                <el-option label="男" value="1"></el-option>
+                <el-option label="女" value="2"></el-option>
+              </el-select>
+              <el-button type="primary" @click="loadStudents(1)">查询</el-button>
+              <el-button type="success" @click="dialogAdd=true">新增记录</el-button>
+              <el-button type="warning" @click="$refs.fileInput.click()">导入Excel数据</el-button>
+              <input type="file" ref="fileInput" accept=".xlsx,.xls" style="display:none" @change="uploadExcel">
+            </div>
+
+            <el-table :data="students.rows" border stripe size="small" v-loading="students.loading">
+              <el-table-column prop="编号" label="编号" width="120"></el-table-column>
+              <el-table-column prop="测试年级" label="年级" width="65"></el-table-column>
+              <el-table-column prop="性别" label="性别" width="60">
+                <template #default="scope">{{ scope.row.性别 == 1 ? '男' : '女' }}</template>
+              </el-table-column>
+              <el-table-column prop="出生地" label="出生地" width="85"></el-table-column>
+              <el-table-column prop="身高cm" label="身高" width="65"></el-table-column>
+              <el-table-column prop="体重kg" label="体重" width="65"></el-table-column>
+              <el-table-column prop="BMI" label="BMI" width="65">
+                <template #default="scope">{{ Number(scope.row.BMI).toFixed(1) }}</template>
+              </el-table-column>
+              <el-table-column prop="肺活量ml" label="肺活量" width="80"></el-table-column>
+              <el-table-column prop="run50" label="50米(s)" width="75"></el-table-column>
+              <el-table-column prop="耐力跑秒" label="耐力跑(s)" width="85"></el-table-column>
+              <el-table-column prop="总分评价" label="评价" width="75"></el-table-column>
+              <el-table-column label="操作" width="150" fixed="right">
+                <template #default="scope">
+                  <el-button type="primary" size="small" style="margin-right:4px;" @click="openProfile(scope.row.编号)">报告</el-button>
+                  <el-button type="danger" size="small" @click="deleteStudent(scope.row.id)">删除</el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+
+            <div style="margin-top:12px;display:flex;justify-content:flex-end;">
+              <el-pagination background layout="total, prev, pager, next" :total="students.total"
+                :page-size="search.size" :current-page="search.page"
+                @current-change="loadStudents"></el-pagination>
+            </div>
+          </div>
+        </div>
+
+        <!-- 预测 -->
+        <div v-if="active==='predict'">
+          <div class="panel">
+            <h3>多指标运动趋势预测</h3>
+            <el-form label-position="top">
+              <div class="form-grid">
+                <el-form-item label="预测任务">
+                  <el-select v-model="predictForm.task" style="width:100%;">
+                    <el-option label="男生1000米" value="male_1000m"></el-option>
+                    <el-option label="女生800米" value="female_800m"></el-option>
+                    <el-option label="50米跑" value="run_50m"></el-option>
+                    <el-option label="BMI" value="bmi"></el-option>
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="身高cm"><el-input v-model.number="predictForm.height"></el-input></el-form-item>
+                <el-form-item label="体重kg"><el-input v-model.number="predictForm.weight"></el-input></el-form-item>
+                <el-form-item label="BMI"><el-input v-model.number="predictForm.bmi"></el-input></el-form-item>
+                <el-form-item label="肺活量ml"><el-input v-model.number="predictForm.vital"></el-input></el-form-item>
+                <el-form-item label="50米跑s"><el-input v-model.number="predictForm.run50"></el-input></el-form-item>
+                <el-form-item label="立定跳远cm"><el-input v-model.number="predictForm.jump"></el-input></el-form-item>
+                <el-form-item label="坐位体前屈cm"><el-input v-model.number="predictForm.sit"></el-input></el-form-item>
+                <el-form-item label="引体/仰卧个数"><el-input v-model.number="predictForm.pullup"></el-input></el-form-item>
+                <el-form-item label="年龄"><el-input v-model.number="predictForm.age"></el-input></el-form-item>
+                <el-form-item label="测试年级"><el-input v-model.number="predictForm.grade"></el-input></el-form-item>
+              </div>
+              <el-button type="primary" size="large" :loading="predictLoading" @click="doPredict">开始预测</el-button>
+            </el-form>
+
+            <div v-if="predictResult" class="result-box">
+              <div style="font-size:18px;font-weight:bold;color:#1e3a8a;">
+                {{ predictResult.task_name }}预测结果：{{ predictResult.value }}{{ predictResult.unit }}
+                {{ predictResult.extra }}
+              </div>
+              <div style="margin-top:6px;">等级：<el-tag type="warning">{{ predictResult.level }}</el-tag>
+                最佳模型：<b>{{ predictResult.model_name }}</b></div>
+              <div style="margin-top:8px;color:#374151;">运动建议：{{ predictResult.advice }}</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 预测记录 -->
+        <div v-if="active==='logs'">
+          <div class="panel">
+            <h3>预测记录（最近50条）</h3>
+            <el-table :data="logs" border stripe size="small">
+              <el-table-column prop="id" label="ID" width="60"></el-table-column>
+              <el-table-column prop="task" label="预测任务" width="120"></el-table-column>
+              <el-table-column prop="result" label="预测值"></el-table-column>
+              <el-table-column prop="height" label="身高"></el-table-column>
+              <el-table-column prop="weight" label="体重"></el-table-column>
+              <el-table-column prop="run50" label="50米"></el-table-column>
+              <el-table-column prop="grade" label="年级"></el-table-column>
+              <el-table-column prop="created_at" label="时间" width="170"></el-table-column>
+            </el-table>
+          </div>
+        </div>
+
+        <!-- 用户管理 -->
+        <div v-if="active==='users'">
+          <div class="panel">
+            <h3>用户管理</h3>
+            <el-table :data="users" border stripe size="small">
+              <el-table-column prop="username" label="用户名"></el-table-column>
+              <el-table-column prop="role" label="角色"></el-table-column>
+              <el-table-column prop="real_name" label="姓名"></el-table-column>
+            </el-table>
+          </div>
+        </div>
+      </el-main>
+    </el-container>
+  </el-container>
+
+  <el-dialog v-model="dialogAdd" title="新增体测记录" width="520px">
+    <el-form label-width="90px" size="small">
+      <el-form-item label="编号"><el-input v-model="addForm.code"></el-input></el-form-item>
+      <el-form-item label="性别">
+        <el-select v-model="addForm.gender"><el-option label="男" :value="1"></el-option><el-option label="女" :value="2"></el-option></el-select>
+      </el-form-item>
+      <el-form-item label="身高cm"><el-input v-model.number="addForm.height"></el-input></el-form-item>
+      <el-form-item label="体重kg"><el-input v-model.number="addForm.weight"></el-input></el-form-item>
+      <el-form-item label="肺活量ml"><el-input v-model.number="addForm.vital"></el-input></el-form-item>
+      <el-form-item label="50米跑s"><el-input v-model.number="addForm.run50"></el-input></el-form-item>
+      <el-form-item label="耐力跑秒"><el-input v-model.number="addForm.endurance"></el-input></el-form-item>
+      <el-form-item label="引体/仰卧"><el-input v-model.number="addForm.pullup"></el-input></el-form-item>
+    </el-form>
+    <template #footer>
+      <el-button @click="dialogAdd=false">取消</el-button>
+      <el-button type="primary" @click="addStudent">保存</el-button>
+    </template>
+  </el-dialog>
+</div>
+<script>
+const { createApp } = Vue;
+createApp({
+  data() {
+    return {
+      loggedIn: false,
+      loginLoading: false,
+      loginForm: { username: 'admin', password: '123456' },
+      currentUser: { username: '', role: '', real_name: '' },
+      active: 'overview',
+      charts: {},
+      overview: { total:0, male_count:0, female_count:0, avg_endurance:0, avg_bmi:0, metrics:[], importance:[] },
+      search: { keyword: '', gender: '', page: 1, size: 10 },
+      students: { rows: [], total: 0, loading: false },
+      profileSid: '2023013262',
+      profileLoading: false,
+      profileData: null,
+      predictLoading: false,
+      predictForm: { task:'male_1000m', height:175, weight:68, bmi:22.2, vital:4200, run50:7.8, jump:210, sit:10, pullup:8, age:16, grade:41 },
+      predictResult: null,
+      dialogAdd: false,
+      addForm: { code:'2024001', gender:1, height:175, weight:68, vital:4200, run50:7.8, endurance:250, pullup:8 },
+      users: [],
+      logs: []
+    }
+  },
+  mounted() {
+    window.addEventListener('resize', () => Object.values(this.charts).forEach(c => c && c.resize()));
+  },
+  methods: {
+    can(menu) {
+      const role = this.currentUser.role;
+      const map = {
+        '管理员': ['overview','profile','data','predict','logs','users'],
+        '体育教师': ['overview','profile','data','predict','logs'],
+        '学生': ['overview','profile','predict','logs']
+      };
+      return (map[role] || []).includes(menu);
+    },
+    async doLogin() {
+      this.loginLoading = true;
+      try {
+        const res = await fetch('/api/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(this.loginForm)
+        });
+        const data = await res.json();
+        if (data.ok) {
+          this.currentUser = data;
+          this.loggedIn = true;
+          this.active = data.role === '学生' ? 'profile' : 'overview';
+          ElementPlus.ElMessage.success('登录成功');
+          this.$nextTick(() => {
+            if (this.active === 'overview') this.fetchOverview();
+            if (this.active === 'profile') this.loadProfile(this.profileSid);
+            if (this.can('data')) this.loadStudents(1);
+            if (this.can('users')) this.fetchUsers();
+            if (this.can('logs')) this.fetchLogs();
+          });
+        } else {
+          ElementPlus.ElMessage.error(data.message || '登录失败');
+        }
+      } catch (e) {
+        ElementPlus.ElMessage.error('后端连接失败，请确认 backend/app.py 已启动');
+      }
+      this.loginLoading = false;
+    },
+    doLogout() {
+      this.loggedIn = false;
+      this.currentUser = { username: '', role: '', real_name: '' };
+      this.profileData = null;
+      Object.values(this.charts).forEach(c => c && c.dispose());
+      this.charts = {};
+    },
+    handleMenu(idx) {
+      this.active = idx;
+      if (idx === 'overview') this.$nextTick(() => this.renderCharts());
+      if (idx === 'profile' && !this.profileData) this.loadProfile(this.profileSid);
+      if (idx === 'data') this.loadStudents(this.search.page);
+      if (idx === 'logs') this.fetchLogs();
+    },
+    async fetchOverview() {
+      const res = await fetch('/api/overview');
+      this.overview = await res.json();
+      if (this.active === 'overview') this.$nextTick(() => this.renderCharts());
+    },
+    initChart(id) {
+      const dom = document.getElementById(id);
+      if (!dom) return null;
+      if (this.charts[id]) this.charts[id].dispose();
+      this.charts[id] = echarts.init(dom);
+      return this.charts[id];
+    },
+    renderCharts() {
+      const o = this.overview;
+      const c1 = this.initChart('chartBmi');
+      c1 && c1.setOption({
+        tooltip:{trigger:'axis'}, legend:{data:['男生','女生']},
+        xAxis:{type:'category',data:o.bmi_labels}, yAxis:{type:'value'},
+        series:[
+          {name:'男生',type:'bar',data:o.male_bmi_counts,itemStyle:{color:'#3b82f6'}},
+          {name:'女生',type:'bar',data:o.female_bmi_counts,itemStyle:{color:'#f97316'}}
+        ]
+      });
+      const c2 = this.initChart('chartGrade50');
+      c2 && c2.setOption({
+        tooltip:{trigger:'axis'}, xAxis:{type:'category',data:o.grade_labels},
+        yAxis:{type:'value',name:'秒'}, series:[{type:'bar',data:o.grade_50m,itemStyle:{color:'#10b981'}}]
+      });
+      const c3 = this.initChart('chartHeightVital');
+      c3 && c3.setOption({
+        tooltip:{formatter:p=>`身高:${p.value[0]}cm<br/>肺活量:${p.value[1]}ml`},
+        xAxis:{type:'value',name:'身高(cm)'}, yAxis:{type:'value',name:'肺活量(ml)'},
+        series:[{type:'scatter',data:o.height_vital,itemStyle:{color:'#8b5cf6',opacity:.7}}]
+      });
+      const c4 = this.initChart('chartEndurancePull');
+      c4 && c4.setOption({
+        tooltip:{formatter:p=>`个数:${p.value[0]}<br/>耐力跑:${p.value[1]}秒`},
+        xAxis:{type:'value',name:'引体/仰卧个数'}, yAxis:{type:'value',name:'耐力跑(秒)'},
+        series:[{type:'scatter',data:o.endurance_pull,itemStyle:{color:'#ef4444',opacity:.75}}]
+      });
+      const c5 = this.initChart('chartImportance');
+      c5 && c5.setOption({
+        tooltip:{}, grid:{bottom:70},
+        xAxis:{type:'category',data:o.importance.map(x=>x.name),axisLabel:{rotate:30,fontSize:11}},
+        yAxis:{type:'value'}, series:[{type:'bar',data:o.importance.map(x=>x.value),itemStyle:{color:'#2563eb'}}]
+      });
+    },
+    async loadProfile(sid) {
+      if (sid) this.profileSid = sid;
+      const querySid = String(this.profileSid || '').trim();
+      if (!querySid) {
+        ElementPlus.ElMessage.warning('请输入学生编号');
+        return;
+      }
+      this.profileLoading = true;
+      try {
+        const res = await fetch('/api/student_profile/' + encodeURIComponent(querySid));
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          ElementPlus.ElMessage.error(data.message || '未找到该学生');
+          this.profileData = null;
+        } else {
+          this.profileData = data;
+          this.$nextTick(() => this.renderProfileCharts());
+        }
+      } catch (e) {
+        ElementPlus.ElMessage.error('获取个人报告失败');
+      }
+      this.profileLoading = false;
+    },
+    openProfile(sid) {
+      this.active = 'profile';
+      this.loadProfile(String(sid));
+    },
+    renderProfileCharts() {
+      if (!this.profileData) return;
+      const p = this.profileData;
+
+      const radar = this.initChart('chartRadar');
+      radar && radar.setOption({
+        tooltip: {},
+        radar: {
+          indicator: p.radar.map(x => ({ name: x.name, max: 100 })),
+          radius: '65%'
+        },
+        series: [{
+          type: 'radar',
+          data: [{
+            value: p.radar.map(x => x.value),
+            name: '个人能力百分位'
+          }],
+          areaStyle: { opacity: 0.28 },
+          lineStyle: { color: '#2563eb' },
+          itemStyle: { color: '#2563eb' }
+        }]
+      });
+
+      const hist = this.initChart('chartHistory');
+      hist && hist.setOption({
+        tooltip: { trigger: 'axis' },
+        legend: { data: ['耐力跑(秒)', '50米跑(秒)', 'BMI'] },
+        xAxis: { type: 'category', data: p.history.years },
+        yAxis: [{ type: 'value', name: '秒' }, { type: 'value', name: 'BMI' }],
+        series: [
+          { name: '耐力跑(秒)', type: 'line', data: p.history.endurance, smooth: true, symbolSize: 8 },
+          { name: '50米跑(秒)', type: 'line', data: p.history.run50, smooth: true, symbolSize: 8 },
+          { name: 'BMI', type: 'line', yAxisIndex: 1, data: p.history.bmi, smooth: true, symbolSize: 8 }
+        ]
+      });
+    },
+    fillPredictFromProfile() {
+      if (!this.profileData) return;
+      const l = this.profileData.latest;
+      this.predictForm = {
+        task: l.gender === 1 ? 'male_1000m' : 'female_800m',
+        height: l.height,
+        weight: l.weight,
+        bmi: l.bmi,
+        vital: l.vital,
+        run50: l.run50,
+        jump: l.jump,
+        sit: l.sit,
+        pullup: l.pullup,
+        age: 16,
+        grade: l.grade
+      };
+      this.active = 'predict';
+      ElementPlus.ElMessage.success('已带入该生数据，可直接点击“开始预测”');
+    },
+    async loadStudents(page) {
+      this.search.page = page || 1;
+      this.students.loading = true;
+      const params = new URLSearchParams({
+        page: this.search.page, size: this.search.size,
+        keyword: this.search.keyword || '', gender: this.search.gender || ''
+      });
+      const res = await fetch('/api/students?' + params.toString());
+      const data = await res.json();
+      this.students.rows = data.rows;
+      this.students.total = data.total;
+      this.students.loading = false;
+    },
+    async addStudent() {
+      const res = await fetch('/api/students', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify(this.addForm)
+      });
+      const data = await res.json();
+      if (data.ok) {
+        ElementPlus.ElMessage.success('新增成功');
+        this.dialogAdd = false;
+        this.loadStudents(1);
+        this.fetchOverview();
+      }
+    },
+    async deleteStudent(id) {
+      await fetch('/api/students/' + id, { method:'DELETE' });
+      ElementPlus.ElMessage.success('删除成功');
+      this.loadStudents(this.search.page);
+      this.fetchOverview();
+    },
+    async uploadExcel(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const formData = new FormData();
+      formData.append('file', file);
+      const res = await fetch('/api/upload', { method: 'POST', body: formData });
+      const data = await res.json();
+      if (data.ok) {
+        ElementPlus.ElMessage.success(data.message || '导入成功');
+        this.loadStudents(1);
+        this.fetchOverview();
+      } else {
+        ElementPlus.ElMessage.error(data.message || '导入失败');
+      }
+      e.target.value = '';
+    },
+    async doPredict() {
+      this.predictLoading = true;
+      const res = await fetch('/api/predict', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify(this.predictForm)
+      });
+      this.predictResult = await res.json();
+      this.predictLoading = false;
+      if (this.can('logs')) this.fetchLogs();
+    },
+    async fetchUsers() {
+      const res = await fetch('/api/users');
+      this.users = await res.json();
+    },
+    async fetchLogs() {
+      const res = await fetch('/api/predict_logs');
+      this.logs = await res.json();
+    }
+  }
+}).use(ElementPlus).mount('#app');
+</script>
+</body>
+</html>
