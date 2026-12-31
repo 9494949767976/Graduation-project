@@ -12,6 +12,14 @@
 
 系统采用 Flask 提供后端接口，Vue 3 与 Element Plus 构建前端页面，使用 SQLite 存储数据，通过 Pandas、Scikit-learn 和 XGBoost 完成数据处理与模型训练。
 
+系统截图
+
+系统总览：(docs/screenshots/overview.png)
+
+个人运动报告：(docs/screenshots/profile.png)
+
+运动趋势预测：(docs/screenshots/predict.png)
+
 
 
 二、主要功能
